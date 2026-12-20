@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Marcadores de consumo alimentar",
+  "short_name": "Marcadores",
+  "description": "Registro dos marcadores de consumo alimentar com busca de moradores e relatório do dia.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f6f2",
+  "theme_color": "#17694a",
+  "categories": ["health", "medical"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
