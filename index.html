@@ -143,6 +143,26 @@ fieldset.q .opts{margin-top:8px}
 .card{padding:14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:8px}
 .card+.card{margin-top:12px}
 .txt{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.82rem;min-height:220px}
+.chk{display:flex;gap:10px;align-items:center;margin-top:16px;min-height:44px}
+.chk input{width:22px;height:22px;flex:none}
+#printArea{display:none}
+@media print{
+  @page{size:A4;margin:14mm}
+  html,body{background:#fff!important;color:#000!important}
+  body{padding:0!important}
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block!important;font:11pt/1.4 "Atkinson Hyperlegible",system-ui,sans-serif;color:#000}
+  #printArea h1{font:700 18pt/1.2 "Bricolage Grotesque","Atkinson Hyperlegible",sans-serif;margin:0 0 4pt;color:#000}
+  #printArea h2{font:700 13pt/1.2 "Bricolage Grotesque","Atkinson Hyperlegible",sans-serif;margin:16pt 0 6pt;color:#000;break-after:avoid}
+  #printArea .pm{margin:0 0 3pt;color:#222}
+  #printArea table{width:100%;border-collapse:collapse}
+  #printArea th{text-align:left;font-size:9.5pt;color:#333;border-bottom:1.2pt solid #000;padding:3pt 5pt}
+  #printArea td{padding:3pt 5pt;border-bottom:.5pt solid #999;vertical-align:top}
+  #printArea .n{text-align:right;white-space:nowrap}
+  #printArea tbody{break-inside:avoid}
+  #printArea .det{font-size:9.5pt;color:#222;padding-bottom:5pt}
+  #printArea .ft{margin-top:14pt;font-size:9pt;color:#444}
+}
 @media (prefers-reduced-motion:no-preference){.chip,.fchip,.row,.btn{transition:background-color .12s,border-color .12s}}
 </style>
 </head>
@@ -172,6 +192,7 @@ fieldset.q .opts{margin-top:8px}
 
 <div id="dlg" class="dlg" hidden><div class="panel" id="dlg-panel" role="dialog" aria-modal="true" tabindex="-1"></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
+<div id="printArea" aria-hidden="true"></div>
 
 <script>
 (function(){
@@ -428,8 +449,51 @@ function renderReport(){
     var ok=isComplete(r.group,r.answers);
     return '<li><button type="button" class="row" data-act="open-res" data-id="'+r.residentId+'" data-date="'+d+'"><span class="nm">'+esc(resById(r.residentId).name)+'</span><span class="st"><span class="tag '+(ok?'ok':'warn')+'">'+(ok?'Completo':'Incompleto')+'</span></span><span class="mt">'+esc(Q[r.group].label)+'</span></button></li>';
   }).join('')+'</ul></section>';
-  h+='<div class="acts"><button type="button" class="btn primary" data-act="copy-summary">Copiar resumo</button><button type="button" class="btn" data-act="csv-day">Baixar planilha do dia (.csv)</button></div>';
+  h+='<label class="chk"><input type="checkbox" id="pr-detail"> Incluir as respostas de cada morador</label><div class="acts"><button type="button" class="btn primary" data-act="print-day">Imprimir ou salvar PDF</button><button type="button" class="btn" data-act="copy-summary">Copiar resumo</button><button type="button" class="btn" data-act="csv-day">Baixar planilha (.csv)</button></div>';
   host.innerHTML=h;
+}
+
+/* ----- Impressão / PDF ----- */
+function answerLines(r){
+  var sim=[],nao=[],ns=[],extra=[];
+  visibleItems(r.group,r.answers).forEach(function(it){
+    var v=r.answers[it.k];if(!v||(Array.isArray(v)&&!v.length))return;
+    if(it.t==='ynd'){(v==='sim'?sim:(v==='nao'?nao:ns)).push(it.s);}
+    else extra.push(it.s+': '+ansLabel(it,v));
+  });
+  var o=[];
+  if(sim.length)o.push('<b>Sim:</b> '+esc(sim.join(', ')));
+  if(nao.length)o.push('<b>Não:</b> '+esc(nao.join(', ')));
+  if(ns.length)o.push('<b>Não sabe:</b> '+esc(ns.join(', ')));
+  if(extra.length)o.push(esc(extra.join('; ')));
+  return o.join('<br>');
+}
+function printHTML(d,recs,det){
+  var inc=recs.filter(function(r){return !isComplete(r.group,r.answers);}).length;
+  var idl=[S.settings.unit,S.settings.area&&('Microárea '+S.settings.area),S.settings.agent&&('ACS '+S.settings.agent)].filter(Boolean).join(' · ');
+  var h='<h1>Marcadores de consumo alimentar</h1><p class="pm">Data: <b>'+fmtDate(d)+'</b>'+(idl?' · '+esc(idl):'')+'</p>'+
+    '<p class="pm">Registros: <b>'+recs.length+'</b> · Completos: <b>'+(recs.length-inc)+'</b> · Incompletos: <b>'+inc+'</b></p>';
+  GROUPS.forEach(function(g){
+    var s=groupStats(recs,g);if(!s.n)return;
+    h+='<h2>'+esc(Q[g].label)+' ('+s.n+(s.n===1?' registro':' registros')+')</h2><table><thead><tr><th>Marcador</th><th class="n">Responderam sim</th><th class="n">%</th></tr></thead><tbody>'+
+      s.rows.map(function(r){return '<tr><td>'+esc(r.it.s)+'</td><td class="n">'+(r.ans?r.sim+' de '+r.ans:'–')+'</td><td class="n">'+(r.ans?Math.round(r.sim/r.ans*100)+'%':'–')+'</td></tr>';}).join('')+'</tbody></table>';
+  });
+  h+='<h2>Moradores atendidos</h2><table><thead><tr><th>Morador</th><th>Faixa etária</th><th>Situação</th></tr></thead>'+
+    recs.slice().sort(function(a,b){return resById(a.residentId).name.localeCompare(resById(b.residentId).name,'pt-BR');}).map(function(r){
+      var ok=isComplete(r.group,r.answers);
+      return '<tbody><tr><td>'+esc(resById(r.residentId).name)+'</td><td>'+esc(Q[r.group].label)+'</td><td>'+(ok?'Completo':'Incompleto')+'</td></tr>'+(det?'<tr><td colspan="3" class="det">'+(answerLines(r)||'Sem respostas')+'</td></tr>':'')+'</tbody>';
+    }).join('')+'</table><p class="ft">Gerado em '+esc(new Date().toLocaleString('pt-BR'))+'</p>';
+  return h;
+}
+function printDay(){
+  var d=ui.reportDate,recs=recsFor(d);
+  if(!recs.length){toast('Não há registros nessa data');return;}
+  var cb=$('#pr-detail');
+  $('#printArea').innerHTML=printHTML(d,recs,!!(cb&&cb.checked));
+  var old=document.title;document.title='Relatorio marcadores '+d;
+  function restore(){document.title=old;window.removeEventListener('afterprint',restore);}
+  window.addEventListener('afterprint',restore);
+  setTimeout(function(){try{window.print();}catch(e){restore();toast('Não foi possível abrir a impressão');}},60);
 }
 
 /* ----- Dados ----- */
@@ -629,6 +693,7 @@ document.addEventListener('click',function(e){
   else if(a==='tx-copy'){var t=$('#tx');if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t.value).then(function(){toast('Texto copiado');},function(){t.focus();t.select();toast('Selecione e copie');});}else{t.focus();t.select();toast('Selecione e copie');}}
   else if(a==='sheet-close'){closeSheet(false);}
   else if(a==='sheet-save'){saveDraft();}
+  else if(a==='print-day'){printDay();}
   else if(a==='install'){var ev=window.__installEvt;if(ev){ev.prompt();ev.userChoice.then(function(){window.__installEvt=null;refresh();});}}
   else if(a==='seed'){seed();}
   else if(a==='unseed'){unseed();}
